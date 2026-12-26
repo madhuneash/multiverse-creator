@@ -61,6 +61,8 @@ class FakeLLM:
             return {"items": [{"kind": "power_graft", "instruction": "add a magical system dashboard to the MC",
                                "power_name": "Status Dashboard", "source_book": "Book 1", "target_character": "MC",
                                "user_modifications": ["unlimited storage space"]}]}
+        if name == "_Reconciled":
+            return {"mechanics": ["Shows a blue panel"], "limits": ["Withdrawals cost warmth"], "progression": ["Levels"]}
         if name == "_Beats":
             nums = [int(n) for n in re.findall(r"^Chapter (\d+) \| Act", prompt, re.M)]
             return {"chapters": [{"chapter_num": n, "act": 9, "title": f"Beat {n}", "phase": "x", "purpose": "p",

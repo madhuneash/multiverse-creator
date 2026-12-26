@@ -348,7 +348,9 @@ class NovelState(BaseModel):
     critique: Critique | None = None
     best_draft: str = ""
     best_score: float = -1.0
+    best_notes: list[str] = []
     chapter_scores: dict[int, float] = {}
+    chapter_notes: dict[int, list[str]] = {}  # editor notes left unresolved in saved chapters
     paused: bool = False
 
     @property

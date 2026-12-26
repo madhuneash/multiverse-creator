@@ -69,12 +69,15 @@ def plan(svc, books, n=5, **kw):
 
 
 @pytest.mark.parametrize("n", [5, 13, 40])
-def test_outline(svc, books, n):
+def test_outline(svc, env, books, n):
     o = plan(svc, books, n)
     assert [b.chapter_num for b in o.chapter_beat_sheet] == list(range(1, n + 1)) and not o.warnings
     p = o.grafted_powers[0]
     assert p.source_book_title == "The Lantern" and p.bound_to == o.mc_name and p.grounded and p.citations
     assert p.user_overrides == ["unlimited storage space"]
+    assert p.limits == ["Withdrawals cost warmth"]  # source rules were reconciled with the override
+    beats = next(c["prompt"] for c in env.calls if c["schema"] == "_Beats")
+    assert f"{o.mc_name} personally has and uses their own Status Dashboard" in beats
     assert any("unlimited storage space" in r for r in o.world_rules)
     assert any("unlimited storage space" in x for x in o.character(o.mc_name).abilities)
     names = {c.name for c in o.cast}
@@ -100,7 +103,7 @@ def test_generation_revision_pause_resume_rewind_export(svc, env, books):
     stop = {"now": True}
     s = generate_novel(pid, svc.projects, svc.retriever, quiet, lambda: stop["now"])
     assert s.paused and svc.projects.completed(pid) == 1 and env.names().count("Critique") == 3
-    assert s.chapter_scores[1] == 6
+    assert s.chapter_scores[1] == 6 and s.chapter_notes[1] == ["fix it"]
     revision_1 = [c for c in env.calls if not c["schema"]][2]
     assert "EDITOR'S NOTES" in revision_1["prompt"] and "fix it" in revision_1["prompt"]
 
@@ -123,6 +126,18 @@ def test_generation_revision_pause_resume_rewind_export(svc, env, books):
     svc.projects.rewind(pid, 2)
     st = svc.projects.load_state(pid)
     assert st.current_chapter == 3 and set(st.chapter_scores) == {1, 2}
+
+
+def test_unlimited_storage_is_enforced(svc, books):
+    from src.generation.engine import automatic_checks
+    from src.models import NovelState
+    o = plan(svc, books)
+    s = NovelState(project_id="x", outline=o)
+    s.beat.characters_present = [o.mc_name]
+    s.current_chapter_draft = f"{o.mc_name} looked down. SLOTS 12/20. " + "word " * 1500
+    assert any("unlimited" in i for i in automatic_checks(s))
+    s.current_chapter_draft = s.current_chapter_draft.replace("12/20", "12")
+    assert automatic_checks(s) == []
 
 
 def test_crash_mid_novel_resumes(svc, env, books):

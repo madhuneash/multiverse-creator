@@ -402,9 +402,13 @@ def studio_tab() -> None:
         else:
             i = st.selectbox("Chapter", range(1, done + 1), index=done - 1,
                              format_func=lambda i: f"{i}. {outline.chapter_beat_sheet[i - 1].title}")
-            score = svc.projects.load_state(pid).chapter_scores.get(i)
+            saved = svc.projects.load_state(pid)
+            score = saved.chapter_scores.get(i)
             if score is not None and score >= 0:
                 st.caption(f"Editor score: {score}/10")
+            if notes := saved.chapter_notes.get(i):
+                with st.expander(f"Unresolved editor notes ({len(notes)})"):
+                    st.markdown("\n".join(f"- {n}" for n in notes))
             st.markdown(chapters[i - 1])
 
 

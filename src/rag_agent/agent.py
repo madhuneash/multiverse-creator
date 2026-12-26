@@ -20,7 +20,8 @@ NOT_FOUND = "I couldn't find anything about that in the selected books."
 
 ANSWER_SYSTEM = """You are a lore expert who answers ONLY from the supplied sources.
 Rules:
-1. Every factual sentence ends with its citation, copied exactly as shown, e.g. [Book Title - Chapter 3].
+1. Every factual sentence ends with its citation, copied exactly as shown, e.g. [Book Title - Chapter 3]. A book
+   and chapter is the only valid citation; never cite a heading or a list.
 2. Never use outside knowledge, even if you recognise the book. Never guess.
 3. If the sources only partly answer, give what they support and say plainly what is missing.
 4. If they do not answer at all, say that the uploaded books do not cover it.
@@ -62,25 +63,44 @@ class QAState(BaseModel):
 def _sources(state: QAState, budget: int) -> str:
     text = "\n\n".join(f"{p.citation}\n{p.text}" for p in state.passages)
     facts = "\n".join(f.render() for f in state.facts)
-    return fit_tokens(text, budget) + (f"\n\nKnown relationships:\n{facts}" if facts else "")
+    return fit_tokens(text, budget) + (f"\n\nFacts that link characters, places and powers. Each line ends with the citation to use for it:\n{facts}" if facts else "")
+
+
+# Bracketed text that claims to be a source, as opposed to an aside such as "[sic]".
+_SOURCE_LIKE = re.compile(
+    r"\d|\b(?:chapters?|ch|sources?|relationships?|passages?|context|graph|notes?|books?|excerpts?|library)\b", re.I)
+_CITATION = re.compile(r"^(.+?)\s*[-–—,:]?\s*\b(?:Chapters?|Ch\.?)\s*(\d[\d\s,&]*(?:and\s*\d+)?)\s*$", re.I)
 
 
 def verify_citations(answer: str, passages: list[Passage], facts: list[GraphFact]) -> tuple[str, list[str]]:
-    """Remove citations that do not point at a retrieved source."""
+    """Keep only citations that point at a retrieved chapter. Returns (answer, removed citations).
+
+    Every bracket that looks like a source is checked, so invented labels such as
+    "[Known Relationships]" go too. In a combined citation the valid parts are kept.
+    """
+    titles = {norm(x.book_title): x.book_title for x in [*passages, *facts]}
     valid = {(norm(p.book_title), p.chapter_num) for p in passages}
     valid |= {(norm(f.book_title), c) for f in facts for c in f.chapters}
-    titles = {t for t, _ in valid}
     removed: list[str] = []
 
     def check(m: re.Match) -> str:
-        title, nums = norm(m.group(1)), [int(n) for n in re.findall(r"\d+", m.group(2))]
-        if title in titles and all((title, n) in valid for n in nums):
+        inner = m.group(2).strip()
+        if not _SOURCE_LIKE.search(inner) and norm(inner) not in titles:
             return m.group(0)
-        removed.append(m.group(0))
-        return ""
+        good: list[str] = []
+        for part in inner.split(";"):
+            c = _CITATION.match(part.strip())
+            title = norm(c.group(1)) if c else ""
+            nums = [int(n) for n in re.findall(r"\d+", c.group(2))] if c else []
+            ok = [n for n in nums if (title, n) in valid]
+            good += [f"[{titles[title]} - Chapter {n}]" for n in ok]
+            if not c or len(ok) < len(nums):
+                removed.append(f"[{part.strip()}]")
+        return m.group(1) + " ".join(good) if good else ""
 
-    cleaned = re.sub(r"\[([^\[\]]+?)\s*[-–—,:]\s*Chapters?\s+([\d,\s&and]+)\]", check, answer, flags=re.I)
-    return re.sub(r" +([.,;])", r"\1", cleaned), removed
+    # Skips Markdown links, whose bracket is followed by "(".
+    cleaned = re.sub(r"( ?)\[([^\[\]\n]{1,300})\](?!\()", check, answer)
+    return re.sub(r"[ \t]+([.,;])", r"\1", cleaned).strip(), removed
 
 
 def build_agent(retriever: HybridRetriever):

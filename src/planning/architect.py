@@ -152,6 +152,24 @@ def select_cast(req: PlanRequest, main: StoryBible, guests: list[StoryBible]) ->
     return mc.name, cast, arrivals
 
 
+def batch_size(done: int, total: int) -> int:
+    """Chapters to plan next. Never leaves the final chapter alone, so climax and ending are planned together."""
+    left = total - done
+    return BEAT_BATCH - 1 if left == BEAT_BATCH + 1 else min(BEAT_BATCH, left)
+
+
+def ownership(powers: list[GraftedPower]) -> str:
+    """States who holds each grafted power, so a similar power elsewhere cannot absorb it."""
+    if not powers:
+        return ""
+    lines = [
+        f"{p.bound_to} personally has and uses their own {p.name} ({'; '.join(p.user_overrides) or 'as in its source'}). "
+        f"If another character has a similar power, it is a separate one with its own rules; "
+        f"{p.bound_to} never needs to borrow it." for p in powers
+    ]
+    return f"WHO HOLDS THE GRAFTED POWERS:\n{bullets(lines)}\n\n"
+
+
 def fallback_beat(slot: ChapterSlot, mc: str, ending: str) -> ChapterBeat:
     """Usable beat for a chapter the model failed to plan. The user can edit it."""
     beats = [f"{mc} faces the next step of the central conflict ({slot.phase.lower()})."]
@@ -217,6 +235,7 @@ def build_planner(retriever: HybridRetriever, library: Library, progress: Progre
             f"Themes: {', '.join(state.main.core_themes)}\nWorld rules:\n{bullets(state.world_rules)}\n\n"
             f"TRAJECTORY: {TRAJECTORY_GUIDE[state.request.trajectory]}\n\nPROTAGONIST: {state.mc_name}\n"
             f"CAST:\n{bullets([render_character(c) for c in state.cast])}\n\n"
+            f"{ownership(state.powers)}"
             f"AUTHOR'S STANDING INSTRUCTIONS:\n{bullets(state.directives)}\n\n"
             f"LENGTH: exactly {p.target_chapters} chapters ({p.act_lengths[0]} / {p.act_lengths[1]} / "
             f"{p.act_lengths[2]} per act), {p.density} density, at most {p.max_subplots} subplot(s)."
@@ -247,8 +266,9 @@ def build_planner(retriever: HybridRetriever, library: Library, progress: Progre
                     f"{brief(state)}\n\nPremise: {state.spine.premise}\nArrivals:\n{schedule}\n\n"
                     f"Build the collision matrix. For each arriving character write one entry with {state.mc_name}, plus "
                     "the most explosive pairings between other characters from different worlds. Say how their values, "
-                    "methods and powers clash, how the relationship evolves, and the chapter where it pays off.",
-                    temperature=0.7,
+                    "methods and powers clash, how the relationship evolves, and the chapter where it pays off. Write at most "
+                    f"{len(state.arrivals) + 3} entries, and keep each text field under 25 words.",
+                    temperature=0.7, max_tokens=4096,
                 ).entries
             except LLMOutputError:
                 raw = []
@@ -273,7 +293,7 @@ def build_planner(retriever: HybridRetriever, library: Library, progress: Progre
 
     def write_beats(state: PlanState) -> dict:
         n, done = state.request.target_chapters, len(state.beats)
-        slots = state.pacing.slots[done : done + BEAT_BATCH]
+        slots = state.pacing.slots[done : done + batch_size(done, n)]
         progress(0.35 + 0.65 * done / n, f"Plotting chapters {slots[0].chapter_num}-{slots[-1].chapter_num} of {n}")
         lines = []
         for s in slots:
@@ -283,9 +303,14 @@ def build_planner(retriever: HybridRetriever, library: Library, progress: Progre
             if s.power_milestone:
                 line += f" | POWER MILESTONE {s.power_milestone}/{state.pacing.power_milestones}"
             if s.chapter_num == n:
-                line += " | FINAL CHAPTER: resolve everything, no cliffhanger"
+                line += (" | FINAL CHAPTER: resolve everything, no cliffhanger. The climax is already over: show its "
+                         "consequences and the characters' new lives, and never replay it")
+            elif s.phase.startswith("Climax"):
+                line += " | The confrontation is fully decided here. Leave its aftermath and farewells for later chapters"
             lines.append(line)
         previous = "\n".join(f"Ch{b.chapter_num} {b.title}: {b.purpose} Hook: {b.ending_hook}" for b in state.beats)
+        if state.beats:  # full detail of the latest chapter, so the next one continues instead of repeating
+            previous += f"\n\nWhat happens in chapter {done}, in full:\n{bullets(state.beats[-1].scene_beats)}"
         last = slots[-1].chapter_num
         collisions = [f"{c.character_a} x {c.character_b} (meet ch{c.first_meeting_chapter}, payoff ch{c.payoff_chapter}): "
                       f"{c.nature}. {c.friction} -> {c.evolution}"
@@ -300,11 +325,12 @@ def build_planner(retriever: HybridRetriever, library: Library, progress: Progre
                 f"Arc: {state.spine.mc_arc}\nSubplots:\n{bullets(state.spine.subplots)}\nPlanned ending: "
                 f"{state.spine.ending}\n\nCollisions in play:\n{bullets(collisions)}\n\nGrafted powers:\n"
                 f"{bullets([p.render() for p in state.powers])}\n\nChapters planned so far:\n{previous or '(none)'}\n\n"
-                f"Plan EXACTLY these {len(slots)} chapters, following each fixed slot:\n" + "\n".join(lines) + "\n\n"
+                f"Plan EXACTLY these {len(slots)} chapters, following each fixed slot:\n" + "\n".join(lines) + "\n\nEvery event happens once. Do not repeat or re-stage a scene from an earlier chapter. Every beat must be possible "
+                "under the world rules and power limits above; never plan an event that breaks one.\n"
                 + (f"Not yet arrived, so do not use: {', '.join(sorted(unseen))}.\n" if unseen else "")
                 + "For each: chapter_num, title, purpose (one sentence), scene_beats (3-5 concrete scenes with cause and "
-                "effect), characters_present (cast names only), power_beat (how a grafted power is used or grows; blank "
-                "if no powers), ending_hook.",
+                "effect), characters_present (cast names only), power_beat (how the holder of a grafted power personally uses "
+                "or grows it in this chapter; blank if no powers), ending_hook.",
                 temperature=0.7,
             )
             numbers = [b.chapter_num for b in result.chapters]

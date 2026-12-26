@@ -38,6 +38,35 @@ class _Mechanics(BaseModel):
     progression: StrList
 
 
+class _Reconciled(BaseModel):
+    """A power's rules after the author's changes."""
+    mechanics: StrList
+    limits: StrList
+    progression: StrList
+
+
+def reconcile_overrides(power: GraftedPower) -> None:
+    """Rewrite source rules that contradict the author's changes.
+
+    Without this, "unlimited storage" would sit beside the source's "10 slots per level" and the
+    drafts would follow the source.
+    """
+    if not power.user_overrides or not (power.mechanics or power.limits or power.progression):
+        return
+    r = generate_structured(
+        _Reconciled, "You are a continuity editor. The author's changes always win over the source book.",
+        f"Power: {power.name}\n\nRules from the source book:\nMechanics:\n{bullets(power.mechanics)}\n"
+        f"Limits:\n{bullets(power.limits)}\nProgression:\n{bullets(power.progression)}\n\n"
+        f"AUTHOR'S CHANGES:\n{bullets(power.user_overrides)}\n\nReturn the rules as they stand after the changes. "
+        "Delete or rewrite every rule that contradicts a change, including its consequences: with unlimited "
+        "storage there is no slot limit, no full state, no penalty for being full, and levels cannot add slots. "
+        "If a display or counter is affected, state how it now looks, e.g. 'SLOTS shows only the number of items stored, such as SLOTS 12, never a maximum such as 12/20'. "
+        "Copy every unaffected rule unchanged, and keep unrelated costs. Do not mention what was removed.",
+        temperature=0.0, max_tokens=3000,
+    )
+    power.mechanics, power.limits, power.progression = r.mechanics, r.limits, r.progression
+
+
 def resolve_book(ref: str, books: list[BookMeta]) -> BookMeta | None:
     """Resolve 'Book 1' by library number, otherwise by closest title."""
     if m := re.search(r"\bbook\s*#?\s*(\d+)\b", ref, re.I):
@@ -107,6 +136,7 @@ def ground_power(
     if not result.found_in_source:
         return power, f"'{name}' was not found in '{source.title}', so it uses only your description."
     power.mechanics, power.limits, power.progression = result.mechanics, result.limits, result.progression
+    reconcile_overrides(power)
     power.citations = list(dict.fromkeys(p.citation for p in passages[:5]))
     power.grounded = True
     return power, ""

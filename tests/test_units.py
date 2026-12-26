@@ -192,6 +192,16 @@ def test_pacing_invariants(n):
     assert max(s.power_milestone for s in p.slots) == p.power_milestones >= 2
 
 
+def test_final_chapter_is_never_planned_alone():
+    from src.planning.architect import batch_size
+    for n in range(5, 61):
+        done, sizes = 0, []
+        while done < n:
+            sizes.append(batch_size(done, n))
+            done += sizes[-1]
+        assert done == n and sizes[-1] >= 2 and max(sizes) <= 4
+
+
 def test_reference_splits():
     assert [split_acts(n) for n in (5, 10, 25, 40)] == [(1, 2, 2), (2, 5, 3), (5, 12, 8), (8, 20, 12)]
 
@@ -208,3 +218,26 @@ def test_key_file_thinking_and_penalty(env, monkeypatch, tmp_path):
     generate_text("s", "u")
     body = env.calls[-1]["body"]
     assert body["chat_template_kwargs"] == {"enable_thinking": False} and body["presence_penalty"] == 0
+
+
+# --- Citations ---
+@pytest.mark.parametrize("text,want,removed", [
+    ("Fact [Tide Ledger - Chapter 1].", "Fact [Tide Ledger - Chapter 1].", 0),
+    ("He negotiates [Known Relationships].", "He negotiates.", 1),
+    ("A [Source 2] and B [Passage].", "A and B.", 2),
+    ("X [Tide Ledger - Chapter 9].", "X.", 1),
+    ("X [Other Book - Chapter 1].", "X.", 1),
+    ("X [Tide Ledger].", "X.", 1),
+    ("X [tide ledger, ch. 2].", "X [Tide Ledger - Chapter 2].", 0),
+    ("X [Tide Ledger - Chapters 1 and 9].", "X [Tide Ledger - Chapter 1].", 1),
+    ("X [Tide Ledger - Chapter 1; Known Relationships].", "X [Tide Ledger - Chapter 1].", 1),
+    ("X [Tide Ledger - Chapter 1; Iron: Part 2 - Chapter 4].", "X [Tide Ledger - Chapter 1] [Iron: Part 2 - Chapter 4].", 0),
+    ("He [sic] said [she] left. [link](http://x.y/1)", "He [sic] said [she] left. [link](http://x.y/1)", 0),
+])
+def test_citation_check(text, want, removed):
+    from src.models import GraphFact, Passage
+    from src.rag_agent.agent import verify_citations
+    ps = [Passage(text="", book_id="a", book_title="Tide Ledger", chapter_num=n, chunk_index=n) for n in (1, 2)]
+    fs = [GraphFact(source="a", relation="r", target="b", book_id="b", book_title="Iron: Part 2", chapters=[4])]
+    out, gone = verify_citations(text, ps, fs)
+    assert (out, len(gone)) == (want, removed)

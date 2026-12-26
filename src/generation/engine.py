@@ -18,7 +18,7 @@ from src.llm import LLMOutputError, generate_structured, generate_text
 from src.models import (
     CharacterState, ChapterBeat, Critique, NovelState, Str, StrList,
 )
-from src.planning.architect import TRAJECTORY_GUIDE, match_name, render_character
+from src.planning.architect import TRAJECTORY_GUIDE, match_name, ownership, render_character
 from src.rag_agent.retrieval import HybridRetriever
 from src.utils import bullets, fit_tokens, norm, word_count
 
@@ -131,6 +131,15 @@ def automatic_checks(state: NovelState) -> list[str]:
         first_person = name == state.outline.mc_name and "first" in state.outline.prose_style_guide.point_of_view.lower()
         if keys and not first_person and not any(f" {k} " in hay for k in keys):
             issues.append(f"{name} is planned for this chapter but never appears. Give them a real role.")
+    for p in state.outline.grafted_powers:
+        unlimited = re.search(r"unlimited|infinite|limitless|endless|no limit", " ".join(p.user_overrides), re.I)
+        # Another character from the source book may rightly show a limited counter, so skip those scenes.
+        rival = any(c and c.source_book_id == p.source_book_id and c.name != p.bound_to
+                    for c in map(state.outline.character, b.characters_present))
+        hit = re.search(r"\b(?:slots?|storage|capacity)\W{0,4}\d+\s*(?:/|of|out of)\s*\d+", text, re.I)
+        if unlimited and hit and not rival and p.bound_to in b.characters_present:
+            issues.append(f"'{hit.group(0)}' shows a storage maximum, but {p.bound_to}'s storage is unlimited. "
+                          "Show only the number stored, with no maximum.")
     paras = [norm(p) for p in text.split("\n\n") if len(p) > 80]
     if len(paras) - len(set(paras)) > 0:
         issues.append("Whole paragraphs are repeated. Remove the repetition.")
@@ -173,7 +182,8 @@ def build_engine(retriever: HybridRetriever, store: ProjectStore, on_event: Even
                 if hits:
                     parts.append(f"{p.name.upper()} IN ITS SOURCE:\n" + "\n\n".join(fit_tokens(h.text, 350) for h in hits))
         return {"retrieved_context": fit_tokens("\n\n".join(parts), int(get_settings().prompt_budget() * 0.3)),
-                "current_chapter_draft": "", "revision_count": 0, "critique": None, "best_draft": "", "best_score": -1.0}
+                "current_chapter_draft": "", "revision_count": 0, "critique": None, "best_draft": "", "best_score": -1.0,
+                "best_notes": []}
 
     def system_prompt(state: NovelState) -> str:
         return (
@@ -204,7 +214,7 @@ def build_engine(retriever: HybridRetriever, store: ProjectStore, on_event: Even
         return (
             f"NOVEL: {o.title}\nPremise: {o.premise}\nCentral conflict: {o.central_conflict}\nProtagonist arc: {o.mc_arc}\n\n"
             f"WORLD RULES (never break):\n{bullets(o.world_rules)}\n\n"
-            f"GRAFTED POWERS IN THIS CHAPTER:\n{bullets([p.render() for p in powers])}\n\n"
+            f"GRAFTED POWERS IN THIS CHAPTER:\n{bullets([p.render() for p in powers])}\n\n{ownership(powers)}"
             f"CHARACTERS PRESENT:\n{bullets([render_character(c, quotes=True) for c in cast])}\n\n"
             f"THEIR CURRENT STATE:\n{states_block(state, b.characters_present)}\n\n"
             f"RELATIONSHIPS IN PLAY:\n{bullets(collisions)}\n\nSTANDING INSTRUCTIONS:\n{bullets(o.standing_directives)}\n\n"
@@ -271,6 +281,9 @@ def build_engine(retriever: HybridRetriever, store: ProjectStore, on_event: Even
                 f"PLAN: chapter {b.chapter_num} of {o.target_chapters} ({remaining} left), Act {b.act}, {b.phase}, tension "
                 f"{b.tension}/10\nPurpose: {b.purpose}\nBeats:\n{bullets(b.scene_beats)}\nPower beat: {b.power_beat or 'none'}\n"
                 f"Trajectory: {TRAJECTORY_GUIDE[o.trajectory]}\n\n<draft>\n{state.current_chapter_draft}\n</draft>\n\n"
+                "The PLAN is approved canon: its events, status changes and outcomes are deliberate exceptions where they "
+                "bend a rule. Never mark them down or ask to change them. Judge how well the draft carries out the plan, and "
+                "flag only contradictions the plan does not call for. Every note must be fixable by rewriting this chapter.\n\n"
                 "Score 0-10:\n- lore_score: obeys world rules, grafted power mechanics and established facts\n"
                 "- voice_score: each character sounds like themselves; prose fits the trajectory\n"
                 "- pacing_score: covers the beats, fits its act, and "
@@ -286,7 +299,8 @@ def build_engine(retriever: HybridRetriever, store: ProjectStore, on_event: Even
             crit.revision_notes = [*issues, *crit.revision_notes]
         out: dict = {"critique": crit}
         if crit.score > state.best_score:
-            out |= {"best_draft": state.current_chapter_draft, "best_score": crit.score}
+            out |= {"best_draft": state.current_chapter_draft, "best_score": crit.score,
+                    "best_notes": crit.revision_notes if crit.score < PASS_SCORE else []}
         return out
 
     def route_critique(state: NovelState) -> str:
@@ -323,6 +337,7 @@ def build_engine(retriever: HybridRetriever, store: ProjectStore, on_event: Even
             "active_hooks": hooks[-12:], "character_states": states,
             "previous_ending": " ".join(text.split()[-180:]),
             "chapter_scores": {**state.chapter_scores, n: state.best_score},
+            "chapter_notes": {**state.chapter_notes, n: state.best_notes}, "best_notes": [],
             "current_chapter": n + 1, "retrieved_context": "", "current_chapter_draft": "", "best_draft": "",
             "best_score": -1.0, "critique": None, "revision_count": 0,
         }
