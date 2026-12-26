@@ -1,0 +1,24 @@
+# LLM + orchestration
+langchain-openai>=0.3
+langchain-core>=0.3
+langchain-text-splitters>=0.3
+langgraph>=0.3
+pydantic>=2.7
+httpx>=0.27
+python-dotenv>=1.0
+# Parsing + scraping
+pymupdf>=1.24
+trafilatura>=1.12
+beautifulsoup4>=4.12
+lxml>=5.0
+# Embeddings + storage (PyPI's Windows/macOS torch wheel is CPU-only, which is what we want)
+sentence-transformers>=3.0
+qdrant-client>=1.12
+networkx>=3.2
+# UI + export
+streamlit>=1.40
+pandas>=2.0
+ebooklib>=0.18
+markdown>=3.6
+# Tests
+pytest>=8.0

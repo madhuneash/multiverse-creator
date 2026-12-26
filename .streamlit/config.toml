@@ -1,0 +1,7 @@
+[server]
+# Reachable from this computer only. The app has no login.
+address = "localhost"
+maxUploadSize = 500
+
+[browser]
+gatherUsageStats = false
