@@ -182,8 +182,8 @@ def build_engine(retriever: HybridRetriever, store: ProjectStore, on_event: Even
                 if hits:
                     parts.append(f"{p.name.upper()} IN ITS SOURCE:\n" + "\n\n".join(fit_tokens(h.text, 350) for h in hits))
         return {"retrieved_context": fit_tokens("\n\n".join(parts), int(get_settings().prompt_budget() * 0.3)),
-                "current_chapter_draft": "", "revision_count": 0, "critique": None, "best_draft": "", "best_score": -1.0,
-                "best_notes": []}
+                "current_chapter_draft": "", "revision_count": 0, "critique": None, "reviewed": True, "best_draft": "",
+                "best_score": -1.0, "best_notes": []}
 
     def system_prompt(state: NovelState) -> str:
         return (
@@ -252,7 +252,8 @@ def build_engine(retriever: HybridRetriever, store: ProjectStore, on_event: Even
             return {"current_chapter_draft": f"{one}\n\n{two}"}
 
         rev = state.revision_count + 1
-        report(state, 0.65, f"revision {rev} (scored {state.critique.score}/10)")
+        why = f"scored {state.critique.score}/10" if state.reviewed else "failed code checks, not reviewed"
+        report(state, 0.65, f"revision {rev} ({why})")
         old = state.current_chapter_draft
         new = clean_draft(generate_text(
             system_prompt(state),
@@ -270,6 +271,7 @@ def build_engine(retriever: HybridRetriever, store: ProjectStore, on_event: Even
         cast = [c for n in b.characters_present if (c := o.character(n))]
         remaining = o.target_chapters - b.chapter_num
         issues = automatic_checks(state)
+        reviewed = True
         try:
             crit = generate_structured(
                 Critique,
@@ -292,13 +294,18 @@ def build_engine(retriever: HybridRetriever, store: ProjectStore, on_event: Even
                 temperature=0.1, max_tokens=4096,
             )
         except LLMOutputError:
-            # An unreadable review should not discard a finished chapter; code checks still apply.
-            crit = Critique(lore_score=8, voice_score=8, pacing_score=8)
+            # An unreadable review should not discard a finished chapter, but must not count as a pass either.
+            # The zeros are never shown or compared; code checks still apply.
+            crit, reviewed = Critique(lore_score=0, voice_score=0, pacing_score=0), False
         if issues:
             crit.pacing_score = min(crit.pacing_score, 5.0)
             crit.revision_notes = [*issues, *crit.revision_notes]
-        out: dict = {"critique": crit}
-        if crit.score > state.best_score:
+        out: dict = {"critique": crit, "reviewed": reviewed}
+        if not reviewed:
+            # Never replace a draft that has a real score; between unreviewed drafts, keep the one with fewer issues.
+            if state.best_score < 0 and (not state.best_draft or len(issues) <= len(state.best_notes)):
+                out |= {"best_draft": state.current_chapter_draft, "best_notes": issues}
+        elif crit.score > state.best_score:
             out |= {"best_draft": state.current_chapter_draft, "best_score": crit.score,
                     "best_notes": crit.revision_notes if crit.score < PASS_SCORE else []}
         return out
@@ -332,17 +339,18 @@ def build_engine(retriever: HybridRetriever, store: ProjectStore, on_event: Even
         resolved = {norm(h) for h in up.resolved_hooks}
         hooks = [h for h in state.active_hooks if norm(h) not in resolved]
         hooks += [h for h in up.new_hooks[:4] if norm(h) not in {norm(x) for x in hooks}]
+        score = state.best_score if state.best_score >= 0 else None
         changes = {
             "rolling_summary": bound_summary(f"{state.rolling_summary}\nCh {n}: {summary}".strip()),
             "active_hooks": hooks[-12:], "character_states": states,
             "previous_ending": " ".join(text.split()[-180:]),
-            "chapter_scores": {**state.chapter_scores, n: state.best_score},
+            "chapter_scores": {**state.chapter_scores, n: score},
             "chapter_notes": {**state.chapter_notes, n: state.best_notes}, "best_notes": [],
             "current_chapter": n + 1, "retrieved_context": "", "current_chapter_draft": "", "best_draft": "",
-            "best_score": -1.0, "critique": None, "revision_count": 0,
+            "best_score": -1.0, "critique": None, "reviewed": True, "revision_count": 0,
         }
         store.checkpoint(state.model_copy(update=changes), n, b.title, text)
-        on_event(n / state.outline.target_chapters, f"Chapter {n} saved (score {state.best_score}/10)")
+        on_event(n / state.outline.target_chapters, f"Chapter {n} saved ({'not reviewed' if score is None else f'score {score}/10'})")
         # Pausing here means a pause never loses work.
         return {**changes, "paused": should_stop()}
 

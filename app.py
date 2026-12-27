@@ -406,6 +406,8 @@ def studio_tab() -> None:
             score = saved.chapter_scores.get(i)
             if score is not None and score >= 0:
                 st.caption(f"Editor score: {score}/10")
+            elif i in saved.chapter_scores:
+                st.warning("Not reviewed: the AI editor's reply could not be read. Check this chapter yourself.")
             if notes := saved.chapter_notes.get(i):
                 with st.expander(f"Unresolved editor notes ({len(notes)})"):
                     st.markdown("\n".join(f"- {n}" for n in notes))

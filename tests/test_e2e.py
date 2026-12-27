@@ -7,7 +7,8 @@ import pytest
 from src.export.exporters import to_epub, to_markdown
 from src.generation.engine import bound_summary, generate_novel
 from src.ingestion.pipeline import ingest_pdf, process_book
-from src.models import CustomCharacter, PlanRequest
+from src.llm import LLMOutputError
+from src.models import Critique, CustomCharacter, PlanRequest
 from src.planning.architect import create_outline
 from src.rag_agent.agent import NOT_FOUND, ask
 from tests.conftest import make_pdf
@@ -126,6 +127,53 @@ def test_generation_revision_pause_resume_rewind_export(svc, env, books):
     svc.projects.rewind(pid, 2)
     st = svc.projects.load_state(pid)
     assert st.current_chapter == 3 and set(st.chapter_scores) == {1, 2}
+
+
+def script_reviews(monkeypatch, replies):
+    """Critic replies in order: a score, or None for a reply that cannot be read. Later chapters score 9."""
+    from src.generation import engine
+    real, queue = engine.generate_structured, list(replies)
+
+    def fake_structured(schema, *a, **k):
+        if schema is not Critique:
+            return real(schema, *a, **k)
+        s = queue.pop(0) if queue else 9
+        if s is None:
+            raise LLMOutputError("unreadable")
+        return Critique(lore_score=s, voice_score=s, pacing_score=s, revision_notes=["fix it"])
+
+    monkeypatch.setattr(engine, "generate_structured", fake_structured)
+    return queue
+
+
+def test_unreadable_review_is_not_a_pass(svc, books, monkeypatch):
+    pid = svc.projects.create(plan(svc, books))
+    script_reviews(monkeypatch, [None])
+    monkeypatch.setattr("src.generation.engine.automatic_checks", lambda s: [])
+    seen = []
+    s = generate_novel(pid, svc.projects, svc.retriever, lambda f, m: seen.append(m), lambda: True)
+    assert svc.projects.completed(pid) == 1 and svc.projects.chapters(pid)[0].strip()  # the chapter is kept
+    assert s.chapter_scores == {1: None} and svc.projects.load_state(pid).chapter_scores == {1: None}
+    assert any("Chapter 1 saved (not reviewed)" in m for m in seen)
+    s = generate_novel(pid, svc.projects, svc.retriever, quiet, lambda: True)  # the next chapter is scored as usual
+    assert s.chapter_scores == {1: None, 2: 9} and s.reviewed
+
+
+def test_unreadable_review_keeps_the_scored_draft(svc, books, monkeypatch):
+    pid = svc.projects.create(plan(svc, books))
+    script_reviews(monkeypatch, [7, None])
+    monkeypatch.setattr("src.generation.engine.automatic_checks", lambda s: [])
+    s = generate_novel(pid, svc.projects, svc.retriever, quiet, lambda: True)
+    assert s.chapter_scores == {1: 7} and s.chapter_notes == {1: ["fix it"]}
+
+
+def test_code_checks_still_force_revision_without_a_review(svc, books, monkeypatch):
+    pid = svc.projects.create(plan(svc, books))
+    script_reviews(monkeypatch, [None, None])
+    checks = [["too short", "repeated"], []]
+    monkeypatch.setattr("src.generation.engine.automatic_checks", lambda s: checks.pop(0))
+    s = generate_novel(pid, svc.projects, svc.retriever, quiet, lambda: True)
+    assert not checks and s.chapter_scores == {1: None} and s.chapter_notes == {1: []}  # the fixed draft was kept
 
 
 def test_unlimited_storage_is_enforced(svc, books):

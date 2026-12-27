@@ -346,10 +346,11 @@ class NovelState(BaseModel):
     current_chapter_draft: str = ""
     revision_count: int = 0
     critique: Critique | None = None
+    reviewed: bool = True  # False when the editor's reply for the current draft was unreadable
     best_draft: str = ""
     best_score: float = -1.0
     best_notes: list[str] = []
-    chapter_scores: dict[int, float] = {}
+    chapter_scores: dict[int, float | None] = {}  # None: saved without an editor review
     chapter_notes: dict[int, list[str]] = {}  # editor notes left unresolved in saved chapters
     paused: bool = False
 
