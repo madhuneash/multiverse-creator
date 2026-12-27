@@ -73,4 +73,4 @@ Run the tests with `.venv\Scripts\python -m pytest`. They use a fake LLM server 
 
 ## Licence
 
-The code in this repository is under the [MIT licence](LICENSE). Its dependencies keep their own licences. PyMuPDF, used to read PDFs, is under the AGPL or a commercial licence, so check its terms before you distribute or host an app that includes it.
+The code in this repository is under the [MIT licence](LICENSE). Its dependencies keep their own licences. Two of them use the AGPL: PyMuPDF, which reads PDFs (AGPL or a commercial licence), and EbookLib, which exports EPUB files. Check their terms before you distribute or host an app that includes them.
