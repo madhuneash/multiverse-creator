@@ -5,6 +5,7 @@ import re
 from collections import Counter
 
 from src.models import Chapter
+from src.utils import norm
 
 _ROMAN = r"[IVXLC]+"
 _WORDS = (
@@ -172,6 +173,32 @@ def clean_text(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
+def _heading_key(line: str) -> tuple[str, int | None]:
+    """Identity of a heading without its subtitle, e.g. ('chapter', 28) or ('foreword', None)."""
+    m = CHAPTER_RE.match(line.strip())
+    if not m:
+        return norm(line), None
+    token = m.group("num") or m.group("ord")
+    word = re.sub(r"[^a-z]", "", (m.group("named") or line.strip(" #*_").split()[0]).lower())
+    return ("chapter" if m.group("ord") else word), parse_number(token) if token else None
+
+
+def drop_contents_page(lines: list[str], heads: list[int]) -> list[int]:
+    """Remove a leading table of contents from the headings.
+
+    Its last entry can be followed by other front matter, such as a list of illustrations, which
+    makes that entry look like a real chapter.
+    """
+    ends = heads[1:] + [len(lines)]
+    run = 0
+    while run < len(heads) and len("\n".join(lines[heads[run] + 1 : ends[run]]).strip()) < 40:
+        run += 1
+    later = {_heading_key(lines[h]) for h in heads[run + 1 :]}
+    if run >= 3 and run < len(heads) and _heading_key(lines[heads[run]]) in later:
+        run += 1
+    return heads[run:] if run >= 3 and run < len(heads) else heads
+
+
 def split_chapters(text: str) -> list[Chapter]:
     """Split a full text on headings; falls back to bare numerals, then one chapter."""
     lines = text.split("\n")
@@ -188,8 +215,10 @@ def split_chapters(text: str) -> list[Chapter]:
     if not heads:
         return [Chapter(num=1, title="Full text", text=text.strip())] if text.strip() else []
 
+    first_heading = heads[0]
+    heads = drop_contents_page(lines, heads)
     sections: list[tuple[str, str]] = []
-    front = "\n".join(lines[: heads[0]]).strip()
+    front = "\n".join(lines[:first_heading]).strip()
     if len(front) > 1500:
         sections.append(("Opening", front))
     for start, end in zip(heads, heads[1:] + [len(lines)]):

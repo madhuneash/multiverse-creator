@@ -90,6 +90,14 @@ def test_contents_page_is_dropped_and_numbers_kept():
         (0, "Prologue"), (1, "Chapter 1"), (2, "Chapter 2"), (3, "Epilogue")]
 
 
+def test_contents_page_followed_by_front_matter():
+    toc = "FOREWORD\nCHAPTER I The Hills\nCHAPTER II The Escape\nCHAPTER III The Cave\n\nILLUSTRATIONS\n\n" + BODY
+    heads = ["FOREWORD", "CHAPTER I\nTHE HILLS", "CHAPTER II\nTHE ESCAPE", "CHAPTER III\nTHE CAVE"]
+    got = split_chapters(toc + "\n\n" + "\n\n".join(f"{h}\n\n{BODY}" for h in heads))
+    assert [(c.num, c.title) for c in got] == [
+        (0, "FOREWORD"), (1, "CHAPTER I: THE HILLS"), (2, "CHAPTER II: THE ESCAPE"), (3, "CHAPTER III: THE CAVE")]
+
+
 def test_restarting_numbers_become_sequential():
     text = "\n\n".join(f"{h}\n\n{BODY}" for h in ["Chapter 1", "Chapter 2", "Chapter 1", "Chapter 2"])
     assert [c.num for c in split_chapters(text)] == [1, 2, 3, 4]
