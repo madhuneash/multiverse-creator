@@ -81,7 +81,7 @@ def get_settings() -> Settings:
         llm_timeout=float(os.getenv("LLM_TIMEOUT_SECONDS", "1200")),
         embedding_model=os.getenv("EMBEDDING_MODEL", "BAAI/bge-m3"),
         reranker_model=os.getenv("RERANKER_MODEL", "BAAI/bge-reranker-v2-m3"),
-        rerank_candidates=int(os.getenv("RERANK_CANDIDATES", "20")),
+        rerank_candidates=int(os.getenv("RERANK_CANDIDATES", "30")),
         map_window_chars=int(os.getenv("MAP_WINDOW_CHARS", "14000")),
         max_major_characters=int(os.getenv("MAX_MAJOR_CHARACTERS", "8")),
         data_dir=data_dir,

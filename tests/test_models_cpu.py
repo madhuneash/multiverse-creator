@@ -22,7 +22,7 @@ def tiny(tmp_path_factory):
 def test_embedder(tiny):
     e = Embedder(str(tiny / "emb"))
     vecs = e.embed(["hello world"] * 20)
-    assert len(vecs) == 20 and len(vecs[0]) == 16 and abs(sum(x * x for x in vecs[0]) - 1) < 1e-4
+    assert len(vecs) == 20 and len(vecs[0]) == 16 and abs(sum(x * x for x in vecs[0]) - 1) < 1e-2
     assert e.model.device.type == "cpu"
 
 

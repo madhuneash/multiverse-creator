@@ -7,6 +7,13 @@ from collections.abc import Callable
 from src.config import get_settings
 
 
+def _model_kwargs() -> dict:
+    """Half-size weights where the CPU supports them natively: less memory, faster, same ranking."""
+    import torch
+    supported = getattr(torch.cpu, "_is_avx512_bf16_supported", None)
+    return {"torch_dtype": torch.bfloat16} if supported and supported() else {}
+
+
 class Embedder:
     def __init__(self, model_name: str | None = None):
         self.model_name = model_name or get_settings().embedding_model
@@ -17,7 +24,7 @@ class Embedder:
     def model(self):
         if self._model is None:
             from sentence_transformers import SentenceTransformer  # slow import, so deferred
-            self._model = SentenceTransformer(self.model_name, device="cpu")
+            self._model = SentenceTransformer(self.model_name, device="cpu", model_kwargs=_model_kwargs())
             # Chunks are ~400 tokens; bge-m3's 8192 default only wastes time and memory.
             self._model.max_seq_length = min(self._model.max_seq_length or 1024, 1024)
         return self._model
@@ -48,6 +55,7 @@ class Reranker:
         with self._lock:
             if self._model is None:
                 from sentence_transformers import CrossEncoder
-                self._model = CrossEncoder(self.model_name, device="cpu", max_length=768)
+                self._model = CrossEncoder(self.model_name, device="cpu", max_length=768,
+                                           model_kwargs=_model_kwargs())
             return [float(x) for x in self._model.predict([(query, t) for t in texts], batch_size=8,
                                                           show_progress_bar=False)]

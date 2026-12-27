@@ -249,3 +249,31 @@ def test_citation_check(text, want, removed):
     fs = [GraphFact(source="a", relation="r", target="b", book_id="b", book_title="Iron: Part 2", chapters=[4])]
     out, gone = verify_citations(text, ps, fs)
     assert (out, len(gone)) == (want, removed)
+
+
+def test_joined_letters_are_split():
+    assert clean_text("The \ufb01rst e\ufb00ort of the o\ufb03cer") == "The first effort of the officer"
+
+
+def test_each_part_of_a_question_gets_its_share():
+    from src.models import Passage
+    from src.rag_agent.retrieval import HybridRetriever
+
+    ps = [Passage(book_id="b", book_title="B", chapter_num=i, chunk_index=i, text=t)
+          for i, t in enumerate(["king one", "king two", "king three", "gravity"])]
+
+    class Store:
+        def search(self, q, books, limit):
+            return [p.model_copy() for p in ps[:limit]]
+
+    class Rank:
+        def score(self, q, texts):
+            return [0.9 if "king" in q and "king" in t else 0.4 if "gravity" in q and "gravity" in t else 0.0 for t in texts]
+
+    # The explanation is only found by looking further down the vector results.
+    ps[3:3] = [Passage(book_id="b", book_title="B", chapter_num=9, chunk_index=10 + i, text=f"filler {i}") for i in range(16)]
+    r = HybridRetriever(Store(), Rank(), None)
+    q = "who is the king and why gravity"
+    assert "gravity" not in [p.text for p in r.search([q], ["b"], top_k=2)]
+    got = r.search([q], ["b"], top_k=2, needs=["who is the king", "why gravity"])
+    assert [p.text for p in got] == ["king one", "gravity"]

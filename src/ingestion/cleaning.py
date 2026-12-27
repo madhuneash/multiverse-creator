@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections import Counter
 
 from src.models import Chapter
@@ -162,6 +163,8 @@ def clean_text(text: str) -> str:
     m = re.search(r"\*\*\*\s*END OF (?:THE|THIS) PROJECT GUTENBERG", text, re.I)
     if m:
         text = text[: m.start()]
+    # PDF fonts often store "fi", "ff" and similar as one joined character.
+    text = re.sub("[\ufb00-\ufb06]", lambda c: unicodedata.normalize("NFKC", c.group()), text)
     text = text.replace("\u00ad", "").replace("\u00a0", " ").replace("\r\n", "\n").replace("\x00", "")
     lines = []
     for line in text.split("\n"):
