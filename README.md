@@ -70,3 +70,7 @@ Any OpenAI-compatible server works: llama.cpp, Ollama, LM Studio or vLLM. The fi
 | `src/export/` | Markdown and EPUB |
 
 Run the tests with `.venv\Scripts\python -m pytest`. They use a fake LLM server and need no models.
+
+## Licence
+
+The code in this repository is under the [MIT licence](LICENSE). Its dependencies keep their own licences. PyMuPDF, used to read PDFs, is under the AGPL or a commercial licence, so check its terms before you distribute or host an app that includes it.
