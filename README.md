@@ -87,6 +87,16 @@ temporary library, never yours:
 | Answers | Right facts, right chapter cited, "not covered" said when the books don't say, no invented citation |
 | Notes | The main characters are in the Story Bible |
 
+Latest scores, with a 27B model running locally. The sets are small, so one answer can move a score by several points:
+
+| Measure | Score |
+|---|---|
+| Right chapter found first / in the first three | 81% / 94% |
+| Facts right in answers | 94% |
+| Right chapter cited, no invented citations | 100% |
+| Says so when the books don't cover it | 100% |
+| Main characters in the Story Bible | 100% |
+
 The scores are compared with `evals/baseline.json`, and the run fails when one drops. `--save-baseline` keeps new ones.
 
 ## Licence
