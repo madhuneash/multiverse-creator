@@ -1,0 +1,10 @@
+{
+ "search.first": 81.2,
+ "search.in_top_3": 93.8,
+ "search.mean_rank_score": 89.6,
+ "answers.facts": 93.8,
+ "answers.cited_right_chapter": 100.0,
+ "answers.honest_when_missing": 100.0,
+ "answers.no_invented_citations": 100.0,
+ "notes.main_characters": 100.0
+}
