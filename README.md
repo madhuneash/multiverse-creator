@@ -71,6 +71,24 @@ Any OpenAI-compatible server works: llama.cpp, Ollama, LM Studio or vLLM. The fi
 
 Run the tests with `.venv\Scripts\python -m pytest`. They use a fake LLM server and need no models.
 
+### Evals
+
+Tests say whether something works; evals say how often. They use two short stories written for this repository, in a
+temporary library, never yours:
+
+```powershell
+.venv\Scripts\python evals\run.py --part search   # the right chapter found; needs only the embedding model
+.venv\Scripts\python evals\run.py                 # also answers and character notes; needs the LLM server, and is slow
+```
+
+| Part | What is scored |
+|---|---|
+| Search | The right chapter comes first, or in the first three |
+| Answers | Right facts, right chapter cited, "not covered" said when the books don't say, no invented citation |
+| Notes | The main characters are in the Story Bible |
+
+The scores are compared with `evals/baseline.json`, and the run fails when one drops. `--save-baseline` keeps new ones.
+
 ## Licence
 
 The code in this repository is under the [MIT licence](LICENSE). Its dependencies keep their own licences. Two of them use the AGPL: PyMuPDF, which reads PDFs (AGPL or a commercial licence), and EbookLib, which exports EPUB files. Check their terms before you distribute or host an app that includes them.

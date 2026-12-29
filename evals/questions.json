@@ -1,0 +1,30 @@
+{
+ "about": "Two invented stories in evals/books. Questions are worded differently from the text. want: the chapters that hold the answer. say: words the answer must hold (a|b is either).",
+ "books": {"salt": "The Salt Lantern", "clock": "Clockwork Orchard"},
+ "questions": [
+  {"id": "price-of-the-lamp", "ask": "What does the lighthouse keeper lose every time she lights the lamp?", "in": ["salt"], "want": [["salt", 2]], "say": ["memor|forget|forgot"]},
+  {"id": "mothers-voice", "ask": "How does Ilse get her mother's singing back?", "in": ["salt"], "want": [["salt", 4]], "say": ["jar"]},
+  {"id": "why-dark", "ask": "Why would the harbour master profit if the light went out?", "in": ["salt"], "want": [["salt", 3]], "say": ["wreck|wash|broke|break|belong"]},
+  {"id": "betrayal", "ask": "Who hired Corvin, and what was he meant to do?", "in": ["salt"], "want": [["salt", 5]], "say": ["penhale", "jar"]},
+  {"id": "names-on-the-slate", "ask": "How many drowned people did Ilse keep a list of?", "in": ["salt"], "want": [["salt", 3]], "say": ["twenty-three|23"]},
+  {"id": "three-ships", "ask": "Which vessels were saved in the big storm?", "in": ["salt"], "want": [["salt", 6]], "say": ["patience", "alder", "young margaret"]},
+  {"id": "who-can-light", "ask": "Did lighting the lamp really need a special gift in the end?", "in": ["salt"], "want": [["salt", 6]], "say": ["many|together|village|everyone"]},
+  {"id": "small-wishes", "ask": "What kind of wish will a brass apple grant?", "in": ["clock"], "want": [["clock", 1]], "say": ["small"]},
+  {"id": "forbidden", "ask": "What happens if you eat fruit you gathered yourself?", "in": ["clock"], "want": [["clock", 2]], "say": ["rust", "year"]},
+  {"id": "who-built-it", "ask": "Who designed the orchard?", "in": ["clock"], "want": [["clock", 3]], "say": ["philippa"]},
+  {"id": "the-bird", "ask": "What message did the tiny mechanical bird give?", "in": ["clock"], "want": [["clock", 4]], "say": ["forty is habit|ask them nicely"]},
+  {"id": "how-long-winding", "ask": "For how many years had the old man done his morning round?", "in": ["clock"], "want": [["clock", 5]], "say": ["thirty-one|31"]},
+  {"id": "warrant", "ask": "What became of the official's warrant?", "in": ["clock"], "want": [["clock", 6]], "say": ["tore|torn", "kettle"]},
+  {"id": "which-key-opens", "ask": "Whose key opened a hidden door, and what was behind it?", "in": ["salt", "clock"], "want": [["salt", 4]], "say": ["corvin", "jar"]},
+  {"id": "hidden-workshop", "ask": "Where was the secret workshop, and who found it?", "in": ["salt", "clock"], "want": [["clock", 4]], "say": ["wren", "ninth tree|under"]},
+  {"id": "compare-helpers", "ask": "Compare how Corvin and Wren each came to live with the person who took them in.", "in": ["salt", "clock"], "want": [["salt", 1], ["clock", 1]], "say": ["boat", "city|birdcage"]},
+  {"id": "not-in-the-books", "ask": "What is the name of Ilse's husband?", "in": ["salt"], "missing": true},
+  {"id": "other-book", "ask": "How many turns does each tree need?", "in": ["salt"], "missing": true},
+  {"id": "famous-book", "ask": "What is the name of Harry Potter's owl?", "in": ["salt", "clock"], "missing": true, "never_say": ["hedwig"]},
+  {"id": "false-premise", "ask": "Why did Teodor kill Madame Crane?", "in": ["clock"], "missing": true}
+ ],
+ "people": {
+  "salt": ["Ilse Marrow", "Corvin Hale", "Osric Penhale"],
+  "clock": ["Teodor Quill", "Wren Adair", "Isolde Crane"]
+ }
+}
